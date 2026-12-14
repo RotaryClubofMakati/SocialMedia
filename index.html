@@ -1296,6 +1296,7 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 </div>
 <div class="tabBar shareHide" id="tabBar">
   <button type="button" class="tabBtn active" id="tabBtnContent" onclick="switchTab('content')">📋 Content</button>
+  <button type="button" class="tabBtn" id="tabBtnCalendar" onclick="switchTab('calendar')">📅 Calendar</button>
   <button type="button" class="tabBtn adminOnly" id="tabBtnReviews" onclick="switchTab('reviews')">🧾 Reviews / Approvals <span class="tabCount" id="tabReviewCount" style="display:none">0</span></button>
   <button type="button" class="tabBtn adminOnly" id="tabBtnRequests" onclick="switchTab('requests')">📥 Requests <span class="tabCount" id="tabRequestCount" style="display:none">0</span></button>
   <button type="button" class="tabBtn adminOnly" id="tabBtnInsights" onclick="switchTab('insights')">📈 Insights</button>
@@ -1356,6 +1357,23 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 <th>Thumbnail</th><th>Project</th><th id="eventDateHeader" onclick="toggleDateSort()" style="cursor:pointer;user-select:none" title="Click to sort by Event Date">Event Date <span id="eventDateSortArrow"></span></th><th>Upload Date</th><th>Platform</th><th>Type</th><th>Content / Title</th><th>Description</th><th>Status</th><th>Uploaded Links</th><th>Actions</th>
 </tr></thead><tbody id="tbody"></tbody></table></div>
 </div><!-- /#paneContent -->
+
+<div class="tabPane" id="paneCalendar">
+  <div class="calBar">
+    <div class="calNav">
+      <button type="button" class="secondary" onclick="calMove(-1)" aria-label="Previous month">‹</button>
+      <button type="button" class="secondary" onclick="calToday()">Today</button>
+      <button type="button" class="secondary" onclick="calMove(1)" aria-label="Next month">›</button>
+      <h2 id="calTitle"></h2>
+    </div>
+    <label class="calToggle"><input type="checkbox" id="calClub" checked onchange="renderCalendar()"> Birthdays &amp; anniversaries</label>
+    <label class="calToggle"><input type="checkbox" id="calEvents" onchange="renderCalendar()"> Also show event dates</label>
+  </div>
+  <p class="hint">Posts appear on their Date of Upload. Click a date to see what to post.</p>
+  <div class="calWeek"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+  <div class="calGrid" id="calGrid"></div>
+  <div class="calDay" id="calDay"></div>
+</div><!-- /#paneCalendar -->
 
 <div class="tabPane" id="paneReviews">
   <div class="toolbar">
@@ -2433,6 +2451,9 @@ function switchTab(name){
   if(leavingFeed){const fp=$('feedPlayer');if(fp)fp.src='about:blank';} // stop playback when leaving
   if(name==='feed')renderFeed(),(!feedData&&!feedLoading)&&loadFeed();
   $('paneContent').classList.toggle('active',name==='content');
+  $('paneCalendar').classList.toggle('active',name==='calendar');
+  $('tabBtnCalendar').classList.toggle('active',name==='calendar');
+  if(name==='calendar')renderCalendar();
   $('paneReviews').classList.toggle('active',name==='reviews');
   $('paneInsights').classList.toggle('active',name==='insights');
   $('paneRequests').classList.toggle('active',name==='requests');
@@ -2888,6 +2909,7 @@ function render(){
    renderDueDashboard();
    updateBell();
  }
+ if(activeTab==='calendar')renderCalendar();
  // Fall back gracefully if a Drive thumbnail is blocked from hotlinking.
  $('tbody').querySelectorAll('img.thumb').forEach(img=>{
    img.onerror=function(){
@@ -3153,6 +3175,109 @@ function openInfoModal(id){
 }
 function closeInfoModal(){$('infoModal').classList.remove('open')}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('infoModal')&&$('infoModal').classList.contains('open'))closeInfoModal()});
+/* ===================== POSTING CALENDAR ===================== */
+// Birthdays and anniversaries (month-day, repeats yearly). Source: Important Dates as of July 2025.
+const CLUB_DATES={"r":[["01-03","Butch Jimenez"],["01-04","Sean Georget"],["01-05","Paquito Dizon"],["01-07","Shav Halley"],["01-07","Philip Mallari"],["01-08","Art Villafuerte"],["01-09","Jun Arceo"],["01-12","Brandon Hargraves"],["01-12","Wilson Tan"],["01-20","Andrew Escaler"],["01-24","Fred Parungao"],["01-28","Peter Manzano"],["01-29","Ray Del Rosario"],["02-01","Leo De Leon"],["02-01","Wilson Lim"],["02-07","Cesar Campos"],["02-09","Dre De Jesus"],["02-10","Brian Liu"],["02-11","Rene Limjoco"],["02-13","Ric Gindap"],["02-19","George Barcelon"],["02-19","Glenn Gatuslao"],["02-22","George Siy"],["02-24","Arthur Antonino"],["02-24","Marcy Marcelo"],["02-26","Ramon Garcia"],["03-01","Jamian Lai"],["03-01","Philip Soliven"],["03-03","Fidel Alfonso"],["03-03","Carlos Del Rosario"],["03-05","Conrad Marty"],["03-16","Jun Palafox"],["03-17","Ai-Ai Galvez"],["03-19","Jojo Concepcion"],["03-20","Rick Santos"],["03-25","Anton Cabrera"],["03-25","Drexx Laggui"],["03-26","James Savage"],["03-27","Rodrigo Segura"],["04-01","Jun Abrazaldo"],["04-02","PP Sonny Tambunting"],["04-08","Warren Yu"],["04-11","Reuben Valerio"],["04-12","Toto Cruz"],["04-13","Jun Lumagui"],["04-15","Tetu Garcia"],["04-16","Notsky Lou"],["04-17","Charlie Rufino"],["04-18","Mike Del Carmen"],["04-29","Harley Leano"],["05-05","Freddie Placino"],["05-06","Don Lino"],["05-13","Regi Ponferrada"],["05-14","George Haxton"],["05-15","Sid Garcia"],["05-17","Aaron Mempin"],["05-17","Tito Panlilio"],["05-19","Julian Lim"],["05-27","Boy Arteche"],["05-27","Eric Lee"],["05-29","Anton Alcantara"],["05-31","Wash Lou"],["05-31","Ken Vergaño"],["06-01","Jun Jun Dayrit"],["06-10","Tony Lopez"],["06-12","Makoto Numata"],["06-18","Chris Edwards"],["06-26","Neil Makasiar"],["07-04","Yaron Hahami"],["07-07","Fred Pascual"],["07-09","Iggy Martinez"],["07-12","Ray Pereira"],["07-13","Freddie Garcia"],["07-13","Johnny Sy"],["07-14","Paolo Turno"],["07-16","Jack Ponce Enrile"],["07-17","Tonino Habana"],["07-20","Mon Diokno"],["07-20","Keith Harrison"],["07-21","Pepito Bengzon"],["07-22","AJ Violago"],["07-23","Carlos Prieto"],["07-25","Ferdie Odoveza"],["07-26","Toffy Concepcion"],["07-27","Roland Young"],["07-28","Winston Uy"],["07-29","Freddie Borromeo"],["07-29","Ira Kiener"],["07-30","Bing Matoto"],["08-01","Iñigo Garcia"],["08-04","Philip Cea"],["08-07","Bimbo Mills"],["08-09","Peter Coyiuto"],["08-12","Sonny Co"],["08-13","Bobet Vera"],["08-13","Ronnie Velayo"],["08-14","Henry Aquende"],["08-19","Mike Turvill"],["08-19","Taba Samson"],["08-21","Nikko Dayrit"],["08-31","Bom Villatuya"],["09-02","Johnny Tan"],["09-04","Louie Aseoche"],["09-04","Mike Toledo"],["09-16","Gani Buenaflor"],["09-16","George Drysdale"],["09-17","Melvin Castelino"],["09-20","Sonny Jr. Tambunting"],["09-22","Nicky Ramos"],["09-25","Lester Kiong"],["09-26","Eric Cruz"],["09-28","Andy Mañalac"],["10-02","Carlo Rufino"],["10-12","James Bosch"],["10-13","Eddie Yap"],["10-18","Patrick Parungao"],["10-19","Roger Collantes"],["10-21","Roger Sarmiento"],["10-21","Carlo Ybañez"],["10-24","Maxi Marty"],["10-28","Felix Ang"],["10-28","Hiro Oba"],["10-28","Eric Mañalac"],["10-30","Jay Bernardo"],["10-31","Sam Young"],["11-02","Andrew Prieto"],["11-03","CB Rivilla"],["11-14","Michael Hsu"],["11-17","Johnny Ang"],["11-19","Chris Ferareza"],["11-24","Mark Gan"],["11-26","Ed Rojas"],["12-05","Tony Quila"],["12-14","Manny Padiernos"],["12-15","Florante Aguila"],["12-16","Michael Escaler"],["12-17","Derrick Tan"],["12-18","Jolyon Tiglao"],["12-19","Reggie Nolido"],["12-20","Jun Periquet"],["12-20","Willie Soong"],["12-21","Howie Calleja"],["12-22","Chito Cantada"],["12-24","David Ackerman"],["12-24","Eddie Galvez"],["12-25","David Nithyananthan"],["12-26","Ronnie Siasoyco"],["12-26","Cesar Cruz"],["12-29","Ronnie Concepcion"],["12-29","Peter Ng"],["12-29","Martin Revita"],["12-31","Bitoy Lon"]],"a":[["01-03","Celia Hizon"],["01-13","Aly Placino"],["01-14","Menchu Tiglao"],["01-15","Mely Parungao"],["01-18","Au Melvin"],["01-22","Gina Tan"],["01-23","J'Net Zulueta"],["01-26","Brin Panlilio"],["01-26","Marie Segura"],["01-30","Rosa Padiernos"],["02-02","Eleanor Tan"],["02-06","Marga Aquende"],["02-10","Crisel Medalla"],["02-11","Marilou Alejandro"],["02-12","Melanie Lopez"],["02-13","Cat Rufino"],["02-16","Tess Aseoche"],["02-18","Bernadette Uy"],["02-20","Chi-Ying Hsu"],["02-21","Marilyn Gan"],["02-21","Bonnie Santos"],["02-24","Marlyn Oba"],["02-26","Mary Kathleen Alcantara"],["02-27","Trina Galvez"],["02-28","Lourdes De Leon"],["03-03","Linda Panlilio"],["03-04","Ruthy Vera"],["03-07","Nette Tanjuatco"],["03-09","Grace Ang"],["03-12","Sally Ponce Enrile"],["03-16","Dely Fernandez"],["03-17","Papat Escaler"],["03-18","Joy Ybañez"],["03-20","Joy Concepcion"],["03-22","Irene Barcelon"],["04-08","Pam Manzano"],["04-09","Anika Haxton"],["04-12","Mache Ackerman"],["04-17","Patricia Young"],["04-21","Baby Samson"],["04-22","Camille Makasiar"],["04-25","Wilma Palafox"],["04-26","Jenny Bosch"],["04-27","Mimi Siy"],["04-29","Cristine Gatuslao"],["04-29","Renalyn Nithyananthan"],["05-01","Twinkle Marcelo"],["05-02","Luli De Leon"],["05-03","Marlo Braun"],["05-06","Jean Chavez"],["05-07","Connie Toledo"],["05-09","Olivia Habana"],["05-09","Terry Tambunting"],["05-14","Cathy Cea"],["05-21","Lofreda Del Carmen"],["05-21","Jane Tan"],["05-22","Jennife Edwards"],["05-22","Grace Hahami"],["05-25","Grace Leano"],["06-02","Joan Pereira"],["06-06","Dolly Borlongan"],["06-08","Rose Galvez"],["06-11","Chit Marty"],["06-14","Paula Dayrit"],["06-14","Betsy Davis"],["06-20","Queenie Mills"],["06-22","Evelyn Galve"],["06-28","Geraldine Bernardo"],["06-29","Dellie Yap"],["06-29","Cecille Varela"],["06-30","Mita Soliven"],["07-03","Juliene Lim"],["07-06","Baby Manlapit"],["07-14","Menchu Concepcion"],["07-15","Swapna Varghese"],["07-18","Pina Rojas"],["07-19","Jovee Abrazaldo"],["07-20","Geline Arteche"],["07-20","Baby Cruz"],["07-22","Yvonne Kuan"],["07-22","Mimi Valerio"],["07-23","Cey Ponferrada"],["07-23","Sasha Del Rosario"],["07-24","Patricia Lon"],["07-26","Kathy Liu"],["07-26","Marcy Marty"],["07-27","Vicky Cantada"],["07-27","Yam Vergaño"],["07-28","Amy Villatuya"],["08-01","Pizza Lou"],["08-05","Beth Periquet"],["08-08","Julie Kiener"],["08-09","Mitzi Parungao"],["08-10","Menchu Pascual"],["08-11","Remy Salas"],["08-12","Celine Escaler"],["08-14","Myda Prieto"],["08-16","Sylvia Gonzalez"],["08-20","Elena Coyiuto"],["08-21","Kathy Yu"],["08-22","Angela Garcia"],["09-03","Jennifer De Jesus"],["09-04","Caling Young"],["09-05","Tessie Amparo"],["09-05","Bessie Cruz"],["09-06","Joyce Dizon"],["09-11","Virginia Mallari"],["09-12","Angela Quila"],["09-16","Ditas Antonino"],["09-17","Charina Garcia"],["09-17","Lil Dominguez"],["09-20","Rachel Harrison"],["09-20","Et Librea"],["09-24","Emma Cruz"],["09-25","Cathy Turvill"],["09-25","Rissa Garcia"],["09-27","Marisa Concepcion"],["09-30","Nikki Mañalac"],["10-03","Tesha Garcia"],["10-07","Nancy Sy"],["10-18","Armi Jimenez"],["10-23","Kathleen Alcantara"],["10-23","Teody Buenaflor"],["10-25","Rina Collantes"],["10-29","Titang Montinola"],["10-31","Sue Nolido"],["11-08","Joanne Mañalac"],["11-09","Ellen Binay"],["11-12","Jusy Lim"],["11-14","Ruth Georget"],["11-14","Mariza Del Rosario"],["11-22","Cecille Dayrit"],["11-22","Luchi Siasoyco"],["11-26","Marilou Numata"],["11-26","Aby Paras"],["11-27","Melanie Laggui"],["11-28","Maggie Macatulad"],["11-28","Daianne Mempin"],["11-29","Lu Limjoco"],["12-11","Chinit Rufino"],["12-15","Meg Rivilla"],["12-16","Christine Lee"],["12-17","Christina Ang"],["12-18","Menchit Ordoveza"],["12-21","Jojo Borromeo"],["12-23","Natalie Co"],["12-23","Jenny Ng"],["12-26","Christine Turno"],["12-27","Carmela Lumagui"]],"w":[["01-02","Aiai & Rose Galvez"],["01-03","Carlos & Mariza Del Rosario"],["01-06","Bobet & Ruthy Vera"],["01-08","Toffy & Marisa Concepcion"],["01-08","CB & Meg Rivilla"],["01-16","Fred & Mely Parungao"],["01-16","Roland & Caling Young"],["01-18","Cesar & Baby Cruz"],["01-22","Marcy & Twinkle Marcelo"],["01-22","Mike & Connie Toledo"],["01-26","Jun & Carmela Lumagui"],["01-28","Peter & Pam Manzano"],["01-28","Ferdie & Menchit Odoveza"],["02-03","Michael & Papat Escaler"],["02-08","Tonino & Olivia Habana"],["02-09","Jun & Jovee Abrazaldo"],["02-11","Jojo & Joy Concepcion"],["02-11","Bom & Amy Villatuya"],["02-19","Bitoy & Patricia Lon"],["02-26","Anton & Kathleen Alcantara"],["02-26","Jay & Geraldine Bernardo"],["02-28","Winston & Bernadette Uy"],["03-01","Eric & Emma Cruz"],["03-06","Paquito & Joyce Dizon"],["03-06","Butch & Armi Jimenez"],["03-08","Philip & Inday Mallari"],["03-10","Fred & Menchu Pascual"],["03-18","Carlo & Joy Ybañez"],["03-22","Sonny & Natalie Co"],["03-25","Brian & Kathy Liu"],["03-30","Carlo & Cat Rufino"],["04-02","Wilson & Jusy Lim"],["04-09","Roger & Rina Collantes"],["04-10","Tony & Angela Quila"],["04-15","Porsche & Delia Peña"],["04-18","Hiro & Marlyn Oba"],["04-20","Ray & Sasha Del Rosario"],["04-21","Taba & Baby Samson"],["04-22","Iñigo & Angela Garcia"],["04-24","Roger & Betsy Davis"],["04-29","Ronnie & Luchi Siasoyco"],["05-01","Ronnie & Marilyn Velayo"],["05-07","Julian & Juliene Lim"],["05-10","Eddie & Dellie Yap"],["05-18","Chris & Jennife Edwards"],["05-30","Johnny & Eleanor Tan"],["06-01","Yaron & Grace Hahami"],["06-04","Johnny & Nancy Sy"],["06-07","David & Mache Ackerman"],["06-08","Ken & Yam Vergaño"],["06-09","Mark & Marilyn Gan"],["06-15","Johnny & Christina Ang"],["06-18","Andy & Joanne Mañalac"],["06-19","Toto & Bessie Cruz"],["06-19","Rene & Lu Limjoco"],["06-20","Warren & Kathy Yu"],["06-20","Gani & Teody Buenaflor"],["06-21","Rick & Bonnie Santos"],["06-23","Jack & Sally Ponce Enrile"],["06-25","Eric & Christine Lee"],["06-26","George & Irene Barcelon"],["06-27","David & Renalyn Nithyananthan"],["07-04","Jojo & Ellen Binay"],["07-05","Reggie & Sue Nolido"],["07-07","Sean & Ruth Georget"],["07-11","Michael & Chi-Ying Hsu"],["07-13","Ray & Joan Pereira"],["07-16","Neil & Camille Makasiar"],["07-17","Jolyon & Menchu Tiglao"],["07-18","Leo & Luli De Leon"],["07-18","Howie & Marla Calleja"],["07-22","James & Jenny Bosch"],["07-23","Henry & Marga Aquende"],["07-28","Sonny & Terry Tambunting"],["08-02","Wilson & Gina Tan"],["08-08","Ira & Julie Kiener"],["08-10","Philip & Cathy Cea"],["08-16","Ador & Celia Hizon"],["08-17","Rodrigo & Marie Segura"],["08-18","Eric & Nikki Mañalac"],["08-20","Andrew & Myda Prieto"],["08-23","Shiju & Swapna Varghese"],["08-27","Sid & Tesha Garcia"],["09-07","Jun Jun & Cecille Dayrit"],["09-08","Francis & Christina Ordoveza"],["09-10","Andre & Jennifer De Jesus"],["09-29","Mike & Lofreda Del Carmen"],["10-02","Regi & Cey Ponferrada"],["10-04","Makoto & Marilou Numata"],["10-07","Jun & Wilma Palafox"],["10-08","Peter & Jenny Ng"],["10-20","Tetu & Rissa Garcia"],["10-21","Mike & Cathy Turvill"],["10-22","Freddie & Aly Placino"],["10-27","Jun & Beth Periquet"],["11-02","George & Anika Haxton"],["11-03","Boy & Geline Arteche"],["11-07","Peter & Elena Coyuito"],["11-12","Andrew & Celine Escaler"],["11-12","Reuben & Mimi Valerio"],["11-13","Freddie & Jojo Borromeo"],["11-21","Ronnie & Menchu Concepcion"],["11-29","Nikko & Paula Dayrit"],["11-30","Drexx & Melanie Laggui"],["12-04","Manny & Rosa Padiernos"],["12-08","Paolo & Christine Turno"],["12-09","Sam & Patricia Young"],["12-09","Charlie & Chinit Rufino"],["12-12","Bimbo & Queenie Mills"],["12-12","Wash & Pizza Lou"],["12-13","Tony & Melanie Lopez"],["12-13","Aaron & Daianne Mempin"],["12-13","Patrick & Mitzi Parungao"],["12-16","Conrad & Chit Marty"],["12-20","Ramon & Charina Garcia"],["12-20","Maxi & Marcy Marty"],["12-22","Tito & Brin Panlilio"],["12-26","Eddie & Trina Galvez"],["12-27","Chito & Vicky Cantada"],["12-28","Louie & Tess Aseoche"],["12-28","Felix & Grace Ang"],["12-28","Keith & Rachel Harrison"],["12-29","Eric & Christine Lee"],["12-29","Philip & Mita Soliven"],["12-29","Harley & Grace Leano"]]};
+const CLUB_TYPES={
+  r:{icon:'🎂',label:'Rotarian birthday',many:'Rotarians',greet:'Happy Birthday, '},
+  a:{icon:'🌸',label:"Rotary Ann birthday",many:'Anns',greet:'Happy Birthday, '},
+  w:{icon:'💍',label:'Wedding anniversary',many:'anniversaries',greet:'Happy Anniversary, '}
+};
+function calClubOn(ymd){
+  if(!$('calClub').checked||shareMode&&!requestMode)return [];
+  const md=ymd.slice(5);
+  return Object.keys(CLUB_TYPES).map(k=>({k,names:CLUB_DATES[k].filter(e=>e[0]===md).map(e=>e[1])})).filter(g=>g.names.length);
+}
+function calPoster(k,i){
+  const g=calClubOn(calSelected).find(o=>o.k===k);if(!g)return;
+  openModal();
+  $('uploadDate').value=calSelected;$('eventDate').value=calSelected;$('ctype').value='Poster / Graphic';$('category').value='Others';
+  $('project').value=CLUB_TYPES[k].label;$('content').value=CLUB_TYPES[k].greet+g.names[i]+'!';
+}
+let calMonth=null;      // first day of the month on screen
+let calSelected='';     // yyyy-mm-dd
+function calYmd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function calCanEdit(){return !isApproverLike()&&!requestMode&&!shareMode;}
+function calMove(n){calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+n,1);calSelected='';renderCalendar();}
+function calToday(){const d=new Date();calMonth=new Date(d.getFullYear(),d.getMonth(),1);calSelected=todayStr();renderCalendar();}
+function calPick(ymd){
+  calSelected=ymd;
+  const p=ymd.split('-').map(Number);calMonth=new Date(p[0],p[1]-1,1);
+  renderCalendar();
+  $('calDay').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function calItems(){
+  const posts={},events={};
+  data.forEach(x=>{
+    if(isYmd(x.uploadDate))(posts[x.uploadDate]=posts[x.uploadDate]||[]).push(x);
+    if(isYmd(x.eventDate))(events[x.eventDate]=events[x.eventDate]||[]).push(x);
+  });
+  return {posts,events};
+}
+function calClass(x){return x.status==='Uploaded'?'done':(dueState(x).state==='overdue'?'late':'todo');}
+function calName(x){return x.content||x.project||'(untitled)';}
+function renderCalendar(){
+  if(!calMonth){calToday();return;}
+  const y=calMonth.getFullYear(),m=calMonth.getMonth(),today=todayStr();
+  const showEvents=$('calEvents').checked,{posts,events}=calItems();
+  $('calTitle').textContent=calMonth.toLocaleString('en-US',{month:'long',year:'numeric'});
+  const start=new Date(y,m,1-new Date(y,m,1).getDay());
+  const cells=Math.ceil((new Date(y,m,1).getDay()+new Date(y,m+1,0).getDate())/7)*7;
+  let html='';
+  for(let i=0;i<cells;i++){
+    const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),k=calYmd(d);
+    const chips=(posts[k]||[]).map(x=>`<span class="calChip ${calClass(x)}">${esc(calName(x))}</span>`)
+      .concat(showEvents?(events[k]||[]).map(x=>`<span class="calChip event">🎟 ${esc(calName(x))}</span>`):[]);
+    const more=chips.length>3?`<span class="calMore">+${chips.length-3} more</span>`:'';
+    const club=calClubOn(k).map(g=>`<span class="calChip club-${g.k}">${CLUB_TYPES[g.k].icon} ${esc(g.names.length>1?g.names.length+' '+CLUB_TYPES[g.k].many:g.names[0])}</span>`);
+    html+=`<button type="button" class="calCell${d.getMonth()!==m?' out':''}${k===today?' today':''}${k===calSelected?' sel':''}" onclick="calPick('${k}')" aria-label="${fmt(k)}, ${chips.length} item(s), ${calClubOn(k).reduce((n,g)=>n+g.names.length,0)} greeting(s)"><span class="calNum">${d.getDate()}</span>${club.join('')}${chips.slice(0,3).join('')}${more}</button>`;
+  }
+  $('calGrid').innerHTML=html;
+  renderCalDay(posts,events);
+}
+function renderCalDay(posts,events){
+  const host=$('calDay'),k=calSelected;
+  // Don't wipe the picker while someone is using it (the list refreshes every minute).
+  if(document.activeElement&&document.activeElement.id==='calExisting')return;
+  if(!k){host.innerHTML='';return;}
+  const p=k.split('-').map(Number);
+  const title=new Date(p[0],p[1]-1,p[2]).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+  const row=(x,isEvent)=>`<button type="button" class="calItem ${isEvent?'event':calClass(x)}" onclick="calOpen('${escJs(x.id)}')">
+      <b>${esc(calName(x))}</b>
+      <span>${esc([x.project,x.platform,x.ctype,x.status].filter(Boolean).join(' • '))}</span>
+      ${x.description?`<span class="calDesc">${esc(x.description)}</span>`:''}</button>`;
+  const list=posts[k]||[],ev=events[k]||[];
+  let html=`<h3>${title}</h3>`;
+  const club=calClubOn(k);
+  if(club.length)html+='<h4>Greeting posters</h4>'+club.map(g=>g.names.map((n,i)=>`<div class="calGreet club-${g.k}"><div><b>${CLUB_TYPES[g.k].icon} ${esc(n)}</b><span>${CLUB_TYPES[g.k].label}</span></div>${calCanEdit()?`<button type="button" class="secondary" onclick="calPoster('${g.k}',${i})">+ Add poster</button>`:''}</div>`).join('')).join('');
+  html+=`<h4>To post (${list.length})</h4>`;
+  html+=list.length?list.map(x=>row(x,false)).join(''):'<p class="hint">Nothing scheduled for this date.</p>';
+  if(ev.length)html+=`<h4>Events on this date (${ev.length})</h4>`+ev.map(x=>row(x,true)).join('');
+  if(calCanEdit()){
+    const open=data.filter(x=>x.status!=='Uploaded'&&x.uploadDate!==k)
+      .sort((a,b)=>(a.uploadDate?1:0)-(b.uploadDate?1:0)||calName(a).localeCompare(calName(b)));
+    html+=`<div class="calAdd"><button type="button" class="primary" onclick="calAddNew()">+ Add new post for this date</button>
+      ${open.length?`<select id="calExisting" onchange="calSchedule(this)"><option value="">…or move existing content to this date</option>${open.map(x=>`<option value="${esc(x.id)}">${esc(calName(x))} — ${x.uploadDate?'now '+fmt(x.uploadDate):'no date yet'}</option>`).join('')}</select>`:''}</div>`;
+  }
+  host.innerHTML=html;
+}
+function calOpen(id){
+  const x=data.find(a=>String(a.id)===String(id));if(!x)return;
+  if(calCanEdit())openModal(x.id);
+  else if(isApproverLike()&&!requestMode&&x.status!=='Uploaded')openApproveModal(x.id);
+  else openInfoModal(x.id);
+}
+function calAddNew(){openModal();$('uploadDate').value=calSelected;}
+function calSchedule(sel){
+  const x=data.find(a=>String(a.id)===sel.value),date=calSelected;
+  sel.blur();
+  if(!x||!confirm('Post "'+calName(x)+'" on '+fmt(date)+'?')){renderCalendar();return;}
+  const copy={...x,uploadDate:date,uploadSetBy:'Staff',reviews:getReviewsFor(x).filter(r=>!r.legacy)};
+  saveToAppsScript(copy,function(ok,err){
+    if(!ok)alert('Could not set the date: '+(err&&err.message?err.message:err||'Unknown error'));
+    render();
+  });
+}
 function openModal(id=null){
  modalToken++;
  editId=id;$('mtitle').textContent=id?'Edit Content':'Add Content';$('linkRows').innerHTML='';
@@ -4590,5 +4715,44 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)silentRefr
   paint(cur());
 })();
 </script>
+<style id="calendarStyles">
+.club-r{background:var(--azure-bg);color:var(--azure-tx)}
+.club-a{background:var(--sky-bg);color:var(--sky-tx)}
+.club-w{background:var(--gold-bg);color:var(--gold-tx);border:1px solid var(--gold)}
+.calGreet{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:10px;padding:8px 12px;margin-bottom:8px}
+.calGreet span{display:block;font-size:12px}
+.calBar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.calNav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.calNav h2{margin:0 0 0 8px;color:var(--navy);font-size:22px}
+.calToggle{font-size:13px;display:flex;align-items:center;gap:6px;width:auto}
+.calToggle input{width:auto}
+.calWeek,.calGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.calWeek span{text-align:center;font-size:12px;font-weight:700;color:var(--muted);padding:6px 0}
+.calCell{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:3px;min-height:108px;min-width:0;padding:6px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;cursor:pointer;text-align:left;font:inherit}
+.calCell.out{opacity:.45}
+.calCell.today .calNum{background:var(--gold);color:#16203A;border-radius:999px;padding:0 7px}
+.calCell.sel{box-shadow:0 0 0 2px var(--azure)}
+.calNum{font-size:12px;font-weight:800;align-self:flex-start}
+.calChip{font-size:11px;font-weight:600;line-height:1.35;border-radius:5px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calChip.todo{background:var(--gold-bg);color:var(--gold-tx)}
+.calChip.done{background:var(--green-bg);color:var(--green-tx)}
+.calChip.late{background:var(--card-bg);color:var(--card-tx)}
+.calChip.event{border:1px dashed var(--border);color:var(--muted)}
+.calMore{font-size:11px;color:var(--muted)}
+.calDay:not(:empty){margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
+.calDay h3{margin:0}.calDay h4{margin:14px 0 8px}
+.calItem{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:transparent;color:var(--text);border:1px solid var(--border);border-left:5px solid var(--gold);border-radius:10px;padding:9px 12px;margin-bottom:8px;cursor:pointer;font:inherit}
+.calItem.done{border-left-color:#1E9155}.calItem.late{border-left-color:var(--cardinal)}.calItem.event{border-left-color:var(--muted)}
+.calItem span{font-size:12px;color:var(--muted)}
+.calItem .calDesc{white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.calAdd{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.calAdd select{max-width:420px;width:100%}
+@media (max-width:700px){
+  .calWeek,.calGrid{gap:2px}
+  .calCell{min-height:62px;padding:3px;border-radius:6px}
+  .calChip{font-size:0;height:6px;padding:0}
+  .calMore{font-size:9px}
+}
+</style>
 </body>
 </html>

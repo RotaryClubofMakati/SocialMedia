@@ -1515,7 +1515,7 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 <div class="field full"><label>Content / Title</label><input id="content" placeholder="Example: RC Makati Hope Mission"></div>
 <div class="field full"><label>Description / Caption</label><textarea id="description"></textarea></div>
 <div class="field full"><label>Status — click it anytime to update</label><select id="status"><option>Pending</option><option>Editing</option><option>For Approval</option><option>Approved</option><option>For Upload</option><option>Uploaded</option><option>Revise</option></select></div>
-<div class="field full"><label>Notify by email / Google Calendar <span style="font-weight:500;color:var(--muted)">(optional)</span></label><input type="text" id="notifyEmails" inputmode="email" autocomplete="off" placeholder="name@gmail.com, another@gmail.com"><div id="notifyPicks" class="notifyPicks"></div><div class="hint">Separate emails with commas. They are invited once there is a Date of Upload, and emailed again when the status or schedule changes.</div></div>
+<div class="field full"><label>Notify by email / Google Calendar <span style="font-weight:500;color:var(--muted)">(optional)</span></label><div class="notifyRow"><input type="text" id="notifyEntry" inputmode="email" autocomplete="off" placeholder="name@gmail.com" onkeydown="if(event.key==='Enter'){event.preventDefault();addNotifyFromEntry()}"><button type="button" class="primary" onclick="addNotifyFromEntry()" title="Add this email" aria-label="Add email">+</button></div><input type="hidden" id="notifyEmails"><div id="notifyChips" class="notifyPicks"></div><div id="notifyPicks" class="notifyPicks"></div><div class="hint">Type an email and press + to add it. Invites go out once there is a Date of Upload, and again when the status or schedule changes.</div></div>
 <div class="field full"><label>Thumbnail</label>
 <div class="mediaPreviewWrap">
 <input type="file" id="thumbFile" accept="image/*,video/*" onchange="previewImage()">
@@ -3359,16 +3359,26 @@ function fmtTime(t,short){
 }
 // One-tap buttons for addresses already used on other posts.
 function renderNotifyPicks(){
-  const used=new Set(emailList($('notifyEmails').value));
+  const added=emailList($('notifyEmails').value),used=new Set(added);
+  $('notifyChips').innerHTML=added.map(e=>`<button type="button" class="added" onclick="removeNotifyEmail('${escJs(e)}')" aria-label="Remove ${esc(e)}">${esc(e)} ✕</button>`).join('');
   const all=[...new Set(data.flatMap(x=>emailList(x.notifyEmails)))].filter(e=>!used.has(e)).slice(0,12);
   $('notifyPicks').innerHTML=all.map(e=>`<button type="button" onclick="addNotifyEmail('${escJs(e)}')">+ ${esc(e)}</button>`).join('');
 }
 function addNotifyEmail(e){$('notifyEmails').value=emailList($('notifyEmails').value).concat(e).join(', ');renderNotifyPicks();}
+function removeNotifyEmail(e){$('notifyEmails').value=emailList($('notifyEmails').value).filter(x=>x!==e).join(', ');renderNotifyPicks();}
+// Adds what's in the box; returns false (and keeps the text) if an address looks wrong.
+function addNotifyFromEntry(){
+  const typed=emailList($('notifyEntry').value);
+  const bad=typed.find(e=>!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e));
+  if(bad){alert('This email address looks wrong: '+bad);$('notifyEntry').focus();return false;}
+  if(typed.length){$('notifyEmails').value=emailList($('notifyEmails').value+' '+typed.join(' ')).join(', ');$('notifyEntry').value='';renderNotifyPicks();}
+  return true;
+}
 function openModal(id=null){
  modalToken++;
  editId=id;$('mtitle').textContent=id?'Edit Content':'Add Content';$('linkRows').innerHTML='';
  let x=id?data.find(a=>a.id===id):{project:'',eventDate:'',uploadDate:'',platform:'Facebook',ctype:'Photo',category:'Fellowship',peopleOfAction:'',content:'',description:'',status:'Pending',thumbnail:'',photos:[],links:[]};
- $('project').value=x.project||'';$('eventDate').value=x.eventDate||'';$('uploadDate').value=x.uploadDate||'';$('uploadTime').value=x.uploadTime||'';$('notifyEmails').value=x.notifyEmails||'';renderNotifyPicks();$('platform').value=x.platform||'Facebook';$('ctype').value=x.ctype||'Photo';$('category').value=x.category||'Fellowship';$('peopleOfAction').value=x.peopleOfAction||'';$('content').value=x.content||'';$('description').value=x.description||'';$('status').value=x.status||'For Upload';$('thumb').value=x.thumbnail||'';
+ $('project').value=x.project||'';$('eventDate').value=x.eventDate||'';$('uploadDate').value=x.uploadDate||'';$('uploadTime').value=x.uploadTime||'';$('notifyEmails').value=x.notifyEmails||'';$('notifyEntry').value='';renderNotifyPicks();$('platform').value=x.platform||'Facebook';$('ctype').value=x.ctype||'Photo';$('category').value=x.category||'Fellowship';$('peopleOfAction').value=x.peopleOfAction||'';$('content').value=x.content||'';$('description').value=x.description||'';$('status').value=x.status||'For Upload';$('thumb').value=x.thumbnail||'';
  $('requestedByNote').style.display=x.requestedBy?'block':'none';
  $('requestedByNote').innerHTML=x.requestedBy?('📥 Requested by '+esc(x.requestedBy)+(requestorLink(x)?'<div style="margin-top:6px;font-weight:600;word-break:break-all">'+requestorLinkBox(x)+'</div>':'')):'';
  $('uploadDateSetBy').textContent=(x.uploadDate&&x.uploadSetBy)?('Set by '+x.uploadSetBy):'';
@@ -3936,6 +3946,7 @@ function saveContent(){
  // (or blank) at the instant you hit Save, and that's what got written.
  if(thumbUploading){alert('Please wait for the thumbnail upload to finish.');return}
  if(modalPhotos.some(p=>!p.url||p.uploading)){alert('Please wait for the photo/video uploads to finish.');return}
+ if(!addNotifyFromEntry())return; // include an address typed but not yet added
  let x={
    project:$('project').value.trim(),
    eventDate:$('eventDate').value,
@@ -3961,8 +3972,6 @@ function saveContent(){
  };
  if(!x.peopleOfAction){alert('Please select a People of Action.');$('peopleOfAction').focus();return}
  if(!x.content){alert('Please enter Content / Title.');return}
- const badEmail=emailList($('notifyEmails').value).find(e=>!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e));
- if(badEmail){alert('This email address looks wrong: '+badEmail);$('notifyEmails').focus();return}
  if(x.uploadTime&&!x.uploadDate){alert('Please set the Date of Upload for that time.');$('uploadDate').focus();return}
  // Date of Upload is optional now: an approver or staff can set it later.
  {
@@ -4808,6 +4817,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)silentRefr
 })();
 </script>
 <style id="calendarStyles">
+.notifyRow{display:flex;gap:8px}
+.notifyRow input{flex:1;min-width:0}
+.notifyRow button{flex:0 0 46px;font-size:22px;line-height:1;padding:0}
+.notifyPicks button.added{background:var(--gold-bg);color:var(--gold-tx);border-color:var(--gold)}
 .notifyPicks{display:flex;flex-wrap:wrap;gap:6px}
 .notifyPicks button{margin:6px 0 0;padding:4px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:999px;cursor:pointer}
 .calFilters{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}

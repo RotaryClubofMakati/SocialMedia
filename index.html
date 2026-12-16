@@ -78,6 +78,10 @@ header .tag{margin:4px 0 0;opacity:.85;font-size:13px}
 
 .categoryTabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
 .catTab{display:inline-flex;align-items:center;gap:7px;background:var(--card);color:var(--navy);border:1px solid var(--border);border-radius:999px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s}
+.filterBar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
+.filterToggle{display:inline-flex;align-items:center;gap:8px;background:var(--card);color:var(--navy);border:1px solid var(--border);border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer}
+.categoryTabs.collapsed{display:none!important}
+html[data-theme="neon"] .filterToggle{background:#000;border-color:#0F6673;color:#BFF8FF}
 .catTab:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,59,115,.14)}
 .catTab.activeCat{background:var(--royal);color:#fff;border-color:var(--royal)}
 .catTab .catTabCount{background:rgba(15,59,115,.08);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800}
@@ -166,6 +170,8 @@ tbody tr:hover td{background:#F5F9FF}
    Approver account. The Approver gets its own "Review" action instead of
    the full Edit/Delete controls. */
 body.role-approver .adminOnly{display:none!important}
+/* Content Poster: can add and edit posts, no admin-only tools */
+body.role-poster :is(#tabBtnReviews,#tabBtnRequests,#tabBtnInsights,#bellWrap,.shareRowBtn,.posterHide){display:none!important}
 .roleBadge{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff}
 
 /* Share-link approver: a no-login reviewer view scoped to one content
@@ -1185,6 +1191,7 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
     try{
       if(id.kind==='admin'){sessionStorage.setItem('rcMakatiAdminAuth','1');sessionStorage.setItem('rcMakatiRole','admin');}
       else if(id.kind==='approver'){sessionStorage.setItem('rcMakatiAdminAuth','1');sessionStorage.setItem('rcMakatiRole','approver');localStorage.setItem('rcMakatiReviewerName',id.name);}
+      else if(id.kind==='poster'){sessionStorage.setItem('rcMakatiAdminAuth','1');sessionStorage.setItem('rcMakatiRole','poster');}
       else if(id.kind==='requester'){localStorage.setItem(REQUESTER_KEY,id.name);}
     }catch(e){}
   }
@@ -1205,7 +1212,7 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
           // Role is set in the portal (Admin tab > Content dropdown): content:admin / content:approver / content:requester.
           var pr=''; apps.forEach(function(x){if(x.indexOf(PORTAL_APP_ID+':')===0)pr=x.split(':')[1];});
           var old=PEOPLE[email];   // existing records keep the exact name they were saved under
-          var kind=(u.role==='admin'||ADMIN_EMAILS.indexOf(email)>=0||pr==='admin')?'admin':(pr==='approver'||pr==='requester')?pr:(old?old.kind:'requester');
+          var kind=(u.role==='admin'||ADMIN_EMAILS.indexOf(email)>=0||pr==='admin')?'admin':(pr==='approver'||pr==='requester'||pr==='poster')?pr:(old?old.kind:'requester');
           var nm=old?old.name:(portalName||email);
           if(kind==='requester'&&REQUESTERS.indexOf(nm)<0)REQUESTERS.push(nm);
           var id={email:email,name:kind==='admin'?'Admin':nm,kind:kind};
@@ -1230,11 +1237,12 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
       if(id.kind!=='requester'&&requestMode){location.replace(location.pathname);return;}
       document.getElementById('loginScreen').classList.remove('open');
       if(id.kind==='approver')document.body.classList.add('role-approver');
+      if(id.kind==='poster')document.body.classList.add('role-poster');
     }
     if(cached){
       enter(cached);   // instant render; re-verified below in case the portal user changed
       if(inFrame)portalIdentify(function(id){
-        if(id.email!==cached.email){try{sessionStorage.clear();sessionStorage.setItem(PID_KEY,JSON.stringify(id));}catch(e){}location.reload();}
+        if(id.email!==cached.email||id.kind!==cached.kind){try{sessionStorage.clear();sessionStorage.setItem(PID_KEY,JSON.stringify(id));}catch(e){}location.reload();}
       });
     }else{
       window.__rcmHold=true;   // don't load any data until we know who this is
@@ -1315,6 +1323,10 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 <div class="card stUpload" id="cardUpload" onclick="filterByStatus('For Upload')" title="Show only For Upload"><div class="label">For upload</div><div class="num" id="nUpload">0</div></div>
 <div class="card stRevise" id="cardRevise" onclick="filterByStatus('Revise')" title="Show only Revise"><div class="label">Revise</div><div class="num" id="nRevise">0</div></div>
 </div>
+<div class="filterBar" id="filterBar">
+<button type="button" class="filterToggle" id="catToggle" onclick="toggleFilterRow('categoryTabs')"></button>
+<button type="button" class="filterToggle" id="monthToggle" onclick="toggleFilterRow('monthTabs')"></button>
+</div>
 <div class="categoryTabs" id="categoryTabs">
 <button type="button" class="catTab" id="catTabAll" onclick="filterByCategory('')">📁 All categories <span class="catTabCount" id="catCountAll">0</span></button>
 <button type="button" class="catTab" id="catTabFellowship" onclick="filterByCategory('Fellowship')">🤝 Fellowship <span class="catTabCount" id="catCountFellowship">0</span></button>
@@ -1334,7 +1346,7 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 <div class="categoryTabs" id="monthTabs" style="margin-top:-6px"></div>
 <div class="shareHide" style="margin:16px 0">
 <button class="primary adminOnly" onclick="openModal()" style="font-size:17px;padding:16px 28px;border-radius:12px">+ Add Content</button>
-<button class="secondary adminOnly" onclick="copyRequestLink()" style="font-size:15px;padding:15px 20px;border-radius:12px;margin-left:10px" title="Get a link you can give to anyone who wants to suggest new content. Their request waits for your approval.">🔗 Content Request Link</button>
+<button class="secondary adminOnly posterHide" onclick="copyRequestLink()" style="font-size:15px;padding:15px 20px;border-radius:12px;margin-left:10px" title="Get a link you can give to anyone who wants to suggest new content. Their request waits for your approval.">🔗 Content Request Link</button>
 </div>
 <div class="requestOnly" style="margin:16px 0">
 <button class="primary" onclick="openRequestModal()" style="font-size:17px;padding:16px 28px;border-radius:12px">📩 For Posting</button>
@@ -1349,9 +1361,9 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 <select id="catf" onchange="render()"><option value="">All categories</option><option>Fellowship</option><option>Service Project</option><option>Meeting</option><option>Training</option><option>Special Events</option><option>Sports</option><option>MoA Signing</option><option>Recap</option><option>RC Makati Video News</option><option>RCM Hymn</option><option>Welcome Song</option><option>District Affair</option><option>Others</option></select>
 <select id="tf" onchange="render()"><option value="">All types</option><option value="Video">🎬 Video</option><option value="Reel / Short">📱 Reel / Short</option><option value="Photo">📷 Photo</option><option value="Poster / Graphic">🖼 Poster / Graphic</option><option value="Article / Caption">📝 Article / Caption</option></select>
 <button class="secondary" onclick="exportCSV()">Export CSV</button>
-<button class="secondary adminOnly" onclick="findDuplicateYoutubeLinks()">🔍 Check duplicate YouTube links</button>
-<button class="secondary adminOnly" onclick="copyAllShareLink()" title="Get a link that shows every content item">🌐 All Content Link</button>
-<button class="secondary adminOnly" onclick="copyApprovalsShareLink()" title="Get a link that shows only content currently &quot;For Approval&quot; — stays up to date as items are added">🕓 For Approval Link</button>
+<button class="secondary adminOnly posterHide" onclick="findDuplicateYoutubeLinks()">🔍 Check duplicate YouTube links</button>
+<button class="secondary adminOnly posterHide" onclick="copyAllShareLink()" title="Get a link that shows every content item">🌐 All Content Link</button>
+<button class="secondary adminOnly posterHide" onclick="copyApprovalsShareLink()" title="Get a link that shows only content currently &quot;For Approval&quot; — stays up to date as items are added">🕓 For Approval Link</button>
 </div>
 <div class="wrap"><table><thead><tr>
 <th>Thumbnail</th><th>Project</th><th id="eventDateHeader" onclick="toggleDateSort()" style="cursor:pointer;user-select:none" title="Click to sort by Event Date">Event Date <span id="eventDateSortArrow"></span></th><th>Upload Date</th><th>Platform</th><th>Type</th><th>Content / Title</th><th>Description</th><th>Status</th><th>Uploaded Links</th><th>Actions</th>
@@ -1769,14 +1781,16 @@ let currentRole=shareMode?'shareApprover':(sessionStorage.getItem(ROLE_KEY)||'ad
 // button instead of Edit/Delete). Only shareApprover additionally gets
 // .role-share, which hides the extra chrome a link recipient doesn't need.
 function isApproverLike(){return currentRole==='approver'||currentRole==='shareApprover';}
+function isPoster(){return currentRole==='poster';}
 function applyRoleUI(){
   document.body.classList.toggle('role-approver',isApproverLike());
+  document.body.classList.toggle('role-poster',isPoster());
   // Approvers and share-link recipients only see their own review screen,
   // never the side-by-side comparison of everyone's verdicts.
   if(isApproverLike()&&activeTab==='reviews')switchTab('content');
   document.body.classList.toggle('role-share',currentRole==='shareApprover');
   const rb=$('roleBadge');
-  if(rb)rb.textContent=requestMode?('Requester: '+(getRequester()||'—')):currentRole==='shareApprover'?'Approver (Link)':(currentRole==='approver'?'Approver':'Admin');
+  if(rb)rb.textContent=requestMode?('Requester: '+(getRequester()||'—')):currentRole==='shareApprover'?'Approver (Link)':(currentRole==='approver'?'Approver':(isPoster()?'Content Poster':'Admin'));
   const sh=$('shareHeader');
   if(sh)sh.style.display=currentRole==='shareApprover'?'flex':'none';
   const spn=$('shareProjectName');
@@ -1893,6 +1907,26 @@ function monthLabelOf(k){
   return new Date(+p[0],+p[1]-1,1).toLocaleString('en',{month:'short',year:'numeric'});
 }
 function filterByMonth(k){monthFilter=k;render();}
+/* ---- Minimize / show the category and date rows (remembered on this device) ---- */
+const FILTER_ROWS={categoryTabs:{btn:'catToggle',name:'Categories'},monthTabs:{btn:'monthToggle',name:'Dates'}};
+function isRowCollapsed(id){try{return localStorage.getItem('rcMakatiCollapsed_'+id)==='1';}catch(e){return false;}}
+function toggleFilterRow(id){
+  const hide=!$(id).classList.contains('collapsed');
+  try{localStorage.setItem('rcMakatiCollapsed_'+id,hide?'1':'0');}catch(e){}
+  $(id).classList.toggle('collapsed',hide);
+  updateFilterToggles();
+}
+function updateFilterToggles(){
+  const chosen={categoryTabs:$('catf').value,monthTabs:monthFilter?monthLabelOf(monthFilter):''};
+  Object.keys(FILTER_ROWS).forEach(id=>{
+    const row=$(id),btn=$(FILTER_ROWS[id].btn);if(!row||!btn)return;
+    const closed=row.classList.contains('collapsed');
+    btn.textContent='☰ '+FILTER_ROWS[id].name+(chosen[id]?': '+chosen[id]:'')+(closed?' ▸':' ▾');
+    btn.setAttribute('aria-expanded',String(!closed));
+    btn.style.display=row.style.display==='none'?'none':'';
+  });
+}
+Object.keys(FILTER_ROWS).forEach(id=>{const row=document.getElementById(id);if(row&&isRowCollapsed(id))row.classList.add('collapsed');});
 function renderMonthTabs(){
   const host=$('monthTabs');if(!host)return;
   const counts={};
@@ -2120,6 +2154,7 @@ async function deleteFromAppsScript(id,done){
   }
 }
 function del(id){
+  if(isPoster()){alert('Only an Admin can delete content.');return;}
   const x=data.find(a=>a.id===id);
   const label=x?(x.content||x.id):id;
   if(!confirm('Delete "'+label+'"? This cannot be undone.'))return;
@@ -2441,7 +2476,7 @@ function renderFeed(){
 var activeTab='content'; // var: applyRoleUI may run before this line is reached
 function switchTab(name){
   // Approver / share-link users only ever get the Content list.
-  if((name==='reviews'||name==='insights'||name==='requests')&&isApproverLike())name='content';
+  if((name==='reviews'||name==='insights'||name==='requests')&&(isApproverLike()||isPoster()))name='content';
   // The News Feed is for Admin and Requesters only (not approvers / review links).
   if(name==='feed'&&isApproverLike()&&!requestMode)name='content';
   const leavingFeed=activeTab==='feed'&&name!=='feed';
@@ -2857,6 +2892,7 @@ function render(){
    &&(!shareMode||shareAllMode||(shareApprovalsMode?x.status==='For Approval':String(x.id)===shareContentId));
  });
  applyRoleUI();
+ updateFilterToggles();
  // Sort by Event Date (date of the project). Rows without an event date
  // are pushed to the bottom regardless of sort direction, since there's
  // no meaningful date to compare them by.
@@ -2885,7 +2921,7 @@ function render(){
    const revLocked=isApproverLike()&&x.status==='Uploaded';
    let actionsHtml=isApproverLike()
      ?(revLocked?`<button class="reviewBtn lockedBtn" disabled title="Already uploaded — review is closed">🔒 Uploaded</button>`:`<button class="primary reviewBtn" onclick="openApproveModal('${x.id}')">Review</button>`)
-     :`<button class="secondary" onclick="openModal('${x.id}')">Edit</button><button class="danger" onclick="del('${x.id}')">Delete</button>`;
+     :`<button class="secondary" onclick="openModal('${x.id}')">Edit</button>${isPoster()?'':`<button class="danger" onclick="del('${x.id}')">Delete</button>`}`;
    let thumbAttrs=(isApproverLike()&&!revLocked)?` onclick="openApproveModal('${x.id}')" style="cursor:pointer"`:'';
    let contentShareBtn=isApproverLike()?'':`<button type="button" class="shareRowBtn adminOnly" onclick="event.stopPropagation();copyContentShareLink('${x.id}','${escJs(x.content||'')}')" title="Get a shareable link for just this content item">📎</button>`;
    let contentAttrs=revLocked?` title="Already uploaded — review is closed"`:(isApproverLike()?` onclick="openApproveModal('${x.id}')" style="cursor:pointer" title="Click to review"`:` onclick="openInfoModal('${x.id}')" style="cursor:pointer" title="Click for details"`);
@@ -4047,7 +4083,7 @@ function showToast(msg){
   clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),5500);
 }
 function updateBell(){
-  if(isApproverLike()||requestMode)return;
+  if(isApproverLike()||isPoster()||requestMode)return;
   const badge=$('bellBadge');
   if(!badge)return;
   const list=buildNotifications();
@@ -4189,7 +4225,7 @@ function updateRequestBadge(){
   b.title=n+' request item(s) need your decision';
 }
 async function loadRequests(manual){
-  if(isApproverLike()||requestMode||!isOnline())return;
+  if(isApproverLike()||isPoster()||requestMode||!isOnline())return;
   try{
     const rows=await apiRequest('getRequests',{});
     requests=Array.isArray(rows)?rows:[];

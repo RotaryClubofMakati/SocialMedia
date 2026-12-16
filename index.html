@@ -1381,7 +1381,12 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
     <label class="calToggle"><input type="checkbox" id="calClub" checked onchange="renderCalendar()"> Birthdays &amp; anniversaries</label>
     <label class="calToggle"><input type="checkbox" id="calEvents" onchange="renderCalendar()"> Also show event dates</label>
   </div>
-  <p class="hint">Posts appear on their Date of Upload. Click a date to see what to post.</p>
+  <div class="calFilters" id="calFilters" role="group" aria-label="Filter by status">
+    <button type="button" data-f="" onclick="calSetFilter('')">All content <b></b></button>
+    <button type="button" data-f="For Upload" onclick="calSetFilter('For Upload')">For Upload <b></b></button>
+    <button type="button" data-f="Uploaded" onclick="calSetFilter('Uploaded')">Uploaded <b></b></button>
+  </div>
+  <p class="hint">Posts appear on their Date of Upload. Click a title to view it, an empty part of a date to add a post, or the date number to see that day's list.</p>
   <div class="calWeek"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
   <div class="calGrid" id="calGrid"></div>
   <div class="calDay" id="calDay"></div>
@@ -1502,6 +1507,7 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 <div class="field"><label>Project</label><input id="project" placeholder="Example: Hope Mission, AI Academy, Bowling Tournament"></div>
 <div class="field"><label>Date of Event</label><input type="date" id="eventDate"></div>
 <div class="field"><label>Date of Upload <span style="font-weight:500;color:var(--muted)">(optional)</span></label><input type="date" id="uploadDate"><div class="hint">Leave blank if it isn't decided yet — an approver can set it, or you can set it later.</div><div class="hint" id="uploadDateSetBy" style="font-weight:700"></div></div>
+<div class="field"><label>Time of Upload <span style="font-weight:500;color:var(--muted)">(optional)</span></label><input type="time" id="uploadTime"><div class="hint">Manila time. Needs a Date of Upload.</div></div>
 <div class="field"><label>Main Platform</label><select id="platform"><option>Facebook</option><option>TikTok</option><option>YouTube</option><option>Instagram</option><option>LinkedIn</option><option>X / Twitter</option><option>Other</option></select></div>
 <div class="field"><label>Content Type</label><select id="ctype"><option>Photo</option><option>Video</option><option>Reel / Short</option><option>Poster / Graphic</option><option>Article / Caption</option></select></div>
 <div class="field"><label>Category</label><select id="category"><option>Fellowship</option><option>Service Project</option><option>Meeting</option><option>Training</option><option>Special Events</option><option>Sports</option><option>MoA Signing</option><option>Recap</option><option>RC Makati Video News</option><option>RCM Hymn</option><option>Welcome Song</option><option>District Affair</option><option>Others</option></select></div>
@@ -1509,6 +1515,7 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 <div class="field full"><label>Content / Title</label><input id="content" placeholder="Example: RC Makati Hope Mission"></div>
 <div class="field full"><label>Description / Caption</label><textarea id="description"></textarea></div>
 <div class="field full"><label>Status — click it anytime to update</label><select id="status"><option>Pending</option><option>Editing</option><option>For Approval</option><option>Approved</option><option>For Upload</option><option>Uploaded</option><option>Revise</option></select></div>
+<div class="field full"><label>Notify by email / Google Calendar <span style="font-weight:500;color:var(--muted)">(optional)</span></label><input type="text" id="notifyEmails" inputmode="email" autocomplete="off" placeholder="name@gmail.com, another@gmail.com"><div id="notifyPicks" class="notifyPicks"></div><div class="hint">Separate emails with commas. They are invited once there is a Date of Upload, and emailed again when the status or schedule changes.</div></div>
 <div class="field full"><label>Thumbnail</label>
 <div class="mediaPreviewWrap">
 <input type="file" id="thumbFile" accept="image/*,video/*" onchange="previewImage()">
@@ -1561,7 +1568,7 @@ html[data-theme="dark"] .feedPostLink,html[data-theme="neon"] .feedPostLink{back
 <div class="modal" id="infoModal" onclick="if(event.target===this)closeInfoModal()"><div class="box" style="width:min(640px,100%)">
 <h2 id="infoModalTitle">Details</h2>
 <div id="infoModalBody"></div>
-<div class="modalActions"><button class="secondary" onclick="closeInfoModal()">Close</button></div>
+<div class="modalActions"><button class="secondary" onclick="closeInfoModal()">Close</button><button type="button" class="primary" id="infoModalAction" style="display:none"></button></div>
 </div></div>
 
 <div class="modal" id="descModal" onclick="if(event.target===this)closeDescModal()"><div class="box" style="width:min(600px,100%)">
@@ -2126,6 +2133,8 @@ async function saveToAppsScript(post,done){
   try{
     const rows=await apiRequest('savePost',post);
     data=Array.isArray(rows)?rows:[];
+    const calFail=data.find(x=>x.calendarError);
+    if(calFail){alert('Saved, but the calendar invite was not sent:\n'+calFail.calendarError);delete calFail.calendarError;}
     saveLocal();
     saving=false;
     setAppStatus('connected','Apps Script: Connected','Content saved to Google Sheets.');
@@ -2932,7 +2941,7 @@ function render(){
    let reviewedByHtml=x.reviewedBy?`<div style="font-size:10px;color:var(--muted);margin-top:3px;white-space:nowrap" title="${esc(reviewedByTitle)}">by ${esc(x.reviewedBy)}${multiTag}</div>`:'';
    let ds=dueState(x);
    let dueTag=ds.state==='overdue'?`<div class="dueTag overdue">Overdue ${ds.days}d</div>`:(ds.state==='today'?'<div class="dueTag today">Due today</div>':'');
-   let uploadCell=x.uploadDate?(fmt(x.uploadDate)+dueTag+(x.uploadSetBy?`<div class="dueSetBy">Set by ${esc(x.uploadSetBy)}</div>`:'')):'<span style="color:#98a2b3">Not set</span>';
+   let uploadCell=x.uploadDate?(fmt(x.uploadDate)+(x.uploadTime?' • '+fmtTime(x.uploadTime):'')+dueTag+(x.uploadSetBy?`<div class="dueSetBy">Set by ${esc(x.uploadSetBy)}</div>`:'')):'<span style="color:#98a2b3">Not set</span>';
    let mainRow=`<tr class="${row}"><td${thumbAttrs}>${thumb}</td><td${contentAttrs}><b>${esc(x.project||'')}</b>${x.category?`<div class="catTag">${esc(x.category)}</div>`:''}${x.peopleOfAction?`<div class="catTag" style="background:#FEF0D6;color:#8A5A05" title="People of Action">🌍 ${esc(x.peopleOfAction)}</div>`:''}${x.eventDate?`<div class="catTag monthTag" title="Event month">🗓 ${esc(monthLabelOf(monthKeyOf(x.eventDate)))}</div>`:''}${x.requestedBy?`<div class="reqTag" title="This content was requested through the request link">Requested by ${esc(x.requestedBy)}</div>${requestorLinkChip(x)?`<div style="margin-top:5px">${requestorLinkChip(x)}</div>`:''}`:''}</td><td>${fmt(x.eventDate)}</td><td>${uploadCell}</td><td>${esc(x.platform)}</td><td>${typeBadgeHtml(x.ctype)}</td><td${contentAttrs}>${contentShareBtn}<b>${esc(x.content)}</b></td><td class="descCell" onclick="openInfoModal('${x.id}')" title="Click for details"><span class="clampText">${esc(x.description)}</span></td><td><span class="badge ${cls(x.status)}" onclick="quickStatus('${x.id}')" title="${esc(reviewedByTitle)}">${esc(x.status)}</span>${reviewedByHtml}</td><td><div class="links">${linkHtml}${insightToggleHtml}</div></td><td><div class="actions">${actionsHtml}</div></td></tr>`;
    let insightRow=postStats?renderInsightDetailRow_(x,postStats):'';
    return mainRow+insightRow;
@@ -3194,6 +3203,8 @@ function openInfoModal(id){
   const sec=(cls,icon,label,html)=>`<div class="infoSec ${cls}"><div class="infoSecHead">${icon} ${label}</div><div class="infoSecBody">${html}</div></div>`;
   const links=(x.links&&String(x.links).trim())?renderLinksHtml(x.links):'';
   let chips='';
+  if(x.status)chips+=`<span class="infoChip status">📌 ${esc(x.status)}</span>`;
+  if(x.uploadDate)chips+=`<span class="infoChip">📅 Upload ${fmt(x.uploadDate)}${x.uploadTime?' • '+fmtTime(x.uploadTime):''}</span>`;
   if(x.category)chips+=`<span class="infoChip cat">📁 ${esc(x.category)}</span>`;
   if(x.peopleOfAction)chips+=`<span class="infoChip poa">🌍 ${esc(x.peopleOfAction)}</span>`;
   if(x.platform)chips+=`<span class="infoChip plat">📢 ${esc(x.platform)}</span>`;
@@ -3207,6 +3218,7 @@ function openInfoModal(id){
   }
   $('infoModalTitle').textContent=x.content||x.project||'Details';
   $('infoModalBody').innerHTML=h;
+  $('infoModalAction').style.display='none';
   $('infoModal').classList.add('open');
 }
 function closeInfoModal(){$('infoModal').classList.remove('open')}
@@ -3242,9 +3254,29 @@ function calPick(ymd){
   renderCalendar();
   $('calDay').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+// Like Google Calendar: clicking a date opens a new post for that date.
+// On phones the cells are too small for that, so a tap shows the day's list first.
+function calCellClick(ymd){
+  if(!calCanEdit()||window.matchMedia('(max-width:700px)').matches){calPick(ymd);return;}
+  calSelected=ymd;
+  const p=ymd.split('-').map(Number);calMonth=new Date(p[0],p[1]-1,1);
+  renderCalendar();
+  calAddNew();
+}
+let calFilter='';        // '', 'For Upload' or 'Uploaded'
+function calSetFilter(f){calFilter=f;renderCalendar();}
 function calItems(){
   const posts={},events={};
-  data.forEach(x=>{
+  const month=calYmd(calMonth).slice(0,7);
+  document.querySelectorAll('#calFilters button').forEach(btn=>{
+    const f=btn.dataset.f;
+    btn.classList.toggle('on',f===calFilter);
+    btn.setAttribute('aria-pressed',f===calFilter);
+    btn.querySelector('b').textContent=data.filter(x=>String(x.uploadDate||'').startsWith(month)&&(!f||x.status===f)).length;
+  });
+  data.filter(x=>!calFilter||x.status===calFilter)
+    .sort((a,b)=>(a.uploadTime||'99').localeCompare(b.uploadTime||'99'))
+    .forEach(x=>{
     if(isYmd(x.uploadDate))(posts[x.uploadDate]=posts[x.uploadDate]||[]).push(x);
     if(isYmd(x.eventDate))(events[x.eventDate]=events[x.eventDate]||[]).push(x);
   });
@@ -3262,11 +3294,12 @@ function renderCalendar(){
   let html='';
   for(let i=0;i<cells;i++){
     const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),k=calYmd(d);
-    const chips=(posts[k]||[]).map(x=>`<span class="calChip ${calClass(x)}">${esc(calName(x))}</span>`)
-      .concat(showEvents?(events[k]||[]).map(x=>`<span class="calChip event">🎟 ${esc(calName(x))}</span>`):[]);
-    const more=chips.length>3?`<span class="calMore">+${chips.length-3} more</span>`:'';
-    const club=calClubOn(k).map(g=>`<span class="calChip club-${g.k}">${CLUB_TYPES[g.k].icon} ${esc(g.names.length>1?g.names.length+' '+CLUB_TYPES[g.k].many:g.names[0])}</span>`);
-    html+=`<button type="button" class="calCell${d.getMonth()!==m?' out':''}${k===today?' today':''}${k===calSelected?' sel':''}" onclick="calPick('${k}')" aria-label="${fmt(k)}, ${chips.length} item(s), ${calClubOn(k).reduce((n,g)=>n+g.names.length,0)} greeting(s)"><span class="calNum">${d.getDate()}</span>${club.join('')}${chips.slice(0,3).join('')}${more}</button>`;
+    const chip=(x,cls,icon)=>`<button type="button" class="calChip ${cls}" title="${esc(calName(x))} — ${esc(x.status||'')}" onclick="event.stopPropagation();calOpen('${escJs(x.id)}')">${icon}${x.uploadTime&&cls!=='event'?fmtTime(x.uploadTime,true)+' ':''}${esc(calName(x))}</button>`;
+    const chips=(posts[k]||[]).map(x=>chip(x,calClass(x),''))
+      .concat(showEvents?(events[k]||[]).map(x=>chip(x,'event','🎟 ')):[]);
+    const more=chips.length>3?`<button type="button" class="calMore" onclick="event.stopPropagation();calPick('${k}')">+${chips.length-3} more</button>`:'';
+    const club=calClubOn(k).map(g=>`<button type="button" class="calChip club-${g.k}" onclick="event.stopPropagation();calPick('${k}')">${CLUB_TYPES[g.k].icon} ${esc(g.names.length>1?g.names.length+' '+CLUB_TYPES[g.k].many:g.names[0])}</button>`);
+    html+=`<div class="calCell${d.getMonth()!==m?' out':''}${k===today?' today':''}${k===calSelected?' sel':''}" onclick="calCellClick('${k}')" aria-label="${fmt(k)}, ${chips.length} item(s), ${calClubOn(k).reduce((n,g)=>n+g.names.length,0)} greeting(s)"><button type="button" class="calNum" title="See this day" onclick="event.stopPropagation();calPick('${k}')">${d.getDate()}</button>${club.join('')}${chips.slice(0,3).join('')}${more}</div>`;
   }
   $('calGrid').innerHTML=html;
   renderCalDay(posts,events);
@@ -3280,13 +3313,13 @@ function renderCalDay(posts,events){
   const title=new Date(p[0],p[1]-1,p[2]).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
   const row=(x,isEvent)=>`<button type="button" class="calItem ${isEvent?'event':calClass(x)}" onclick="calOpen('${escJs(x.id)}')">
       <b>${esc(calName(x))}</b>
-      <span>${esc([x.project,x.platform,x.ctype,x.status].filter(Boolean).join(' • '))}</span>
+      <span>${esc([isEvent?'':fmtTime(x.uploadTime),x.project,x.platform,x.ctype,x.status].filter(Boolean).join(' • '))}</span>
       ${x.description?`<span class="calDesc">${esc(x.description)}</span>`:''}</button>`;
   const list=posts[k]||[],ev=events[k]||[];
   let html=`<h3>${title}</h3>`;
   const club=calClubOn(k);
   if(club.length)html+='<h4>Greeting posters</h4>'+club.map(g=>g.names.map((n,i)=>`<div class="calGreet club-${g.k}"><div><b>${CLUB_TYPES[g.k].icon} ${esc(n)}</b><span>${CLUB_TYPES[g.k].label}</span></div>${calCanEdit()?`<button type="button" class="secondary" onclick="calPoster('${g.k}',${i})">+ Add poster</button>`:''}</div>`).join('')).join('');
-  html+=`<h4>To post (${list.length})</h4>`;
+  html+=`<h4>${calFilter||'To post'} (${list.length})</h4>`;
   html+=list.length?list.map(x=>row(x,false)).join(''):'<p class="hint">Nothing scheduled for this date.</p>';
   if(ev.length)html+=`<h4>Events on this date (${ev.length})</h4>`+ev.map(x=>row(x,true)).join('');
   if(calCanEdit()){
@@ -3299,11 +3332,15 @@ function renderCalDay(posts,events){
 }
 function calOpen(id){
   const x=data.find(a=>String(a.id)===String(id));if(!x)return;
-  if(calCanEdit())openModal(x.id);
-  else if(isApproverLike()&&!requestMode&&x.status!=='Uploaded')openApproveModal(x.id);
-  else openInfoModal(x.id);
+  openInfoModal(x.id);
+  const btn=$('infoModalAction');
+  const review=isApproverLike()&&!requestMode&&x.status!=='Uploaded';
+  if(!calCanEdit()&&!review)return;
+  btn.textContent=review?'Review':'✎ Edit';
+  btn.onclick=()=>{closeInfoModal();review?openApproveModal(x.id):openModal(x.id);};
+  btn.style.display='';
 }
-function calAddNew(){openModal();$('uploadDate').value=calSelected;}
+function calAddNew(){openModal();$('uploadDate').value=calSelected;if(calFilter)$('status').value=calFilter;}
 function calSchedule(sel){
   const x=data.find(a=>String(a.id)===sel.value),date=calSelected;
   sel.blur();
@@ -3314,11 +3351,24 @@ function calSchedule(sel){
     render();
   });
 }
+function emailList(s){return [...new Set(String(s||'').split(/[\s,;]+/).filter(Boolean).map(e=>e.toLowerCase()))];}
+function fmtTime(t,short){
+  const m=/^(\d{1,2}):(\d{2})/.exec(t||'');if(!m)return '';
+  const h=+m[1],h12=h%12||12;
+  return short?h12+(m[2]==='00'?'':':'+m[2])+(h<12?'a':'p'):h12+':'+m[2]+' '+(h<12?'AM':'PM');
+}
+// One-tap buttons for addresses already used on other posts.
+function renderNotifyPicks(){
+  const used=new Set(emailList($('notifyEmails').value));
+  const all=[...new Set(data.flatMap(x=>emailList(x.notifyEmails)))].filter(e=>!used.has(e)).slice(0,12);
+  $('notifyPicks').innerHTML=all.map(e=>`<button type="button" onclick="addNotifyEmail('${escJs(e)}')">+ ${esc(e)}</button>`).join('');
+}
+function addNotifyEmail(e){$('notifyEmails').value=emailList($('notifyEmails').value).concat(e).join(', ');renderNotifyPicks();}
 function openModal(id=null){
  modalToken++;
  editId=id;$('mtitle').textContent=id?'Edit Content':'Add Content';$('linkRows').innerHTML='';
  let x=id?data.find(a=>a.id===id):{project:'',eventDate:'',uploadDate:'',platform:'Facebook',ctype:'Photo',category:'Fellowship',peopleOfAction:'',content:'',description:'',status:'Pending',thumbnail:'',photos:[],links:[]};
- $('project').value=x.project||'';$('eventDate').value=x.eventDate||'';$('uploadDate').value=x.uploadDate||'';$('platform').value=x.platform||'Facebook';$('ctype').value=x.ctype||'Photo';$('category').value=x.category||'Fellowship';$('peopleOfAction').value=x.peopleOfAction||'';$('content').value=x.content||'';$('description').value=x.description||'';$('status').value=x.status||'For Upload';$('thumb').value=x.thumbnail||'';
+ $('project').value=x.project||'';$('eventDate').value=x.eventDate||'';$('uploadDate').value=x.uploadDate||'';$('uploadTime').value=x.uploadTime||'';$('notifyEmails').value=x.notifyEmails||'';renderNotifyPicks();$('platform').value=x.platform||'Facebook';$('ctype').value=x.ctype||'Photo';$('category').value=x.category||'Fellowship';$('peopleOfAction').value=x.peopleOfAction||'';$('content').value=x.content||'';$('description').value=x.description||'';$('status').value=x.status||'For Upload';$('thumb').value=x.thumbnail||'';
  $('requestedByNote').style.display=x.requestedBy?'block':'none';
  $('requestedByNote').innerHTML=x.requestedBy?('📥 Requested by '+esc(x.requestedBy)+(requestorLink(x)?'<div style="margin-top:6px;font-weight:600;word-break:break-all">'+requestorLinkBox(x)+'</div>':'')):'';
  $('uploadDateSetBy').textContent=(x.uploadDate&&x.uploadSetBy)?('Set by '+x.uploadSetBy):'';
@@ -3348,6 +3398,7 @@ function openModal(id=null){
  (x.links&&x.links.length?x.links:[{platform:x.platform||'Facebook',url:''}]).forEach(l=>addLinkRow(l.platform,l.url));
  if(!x.thumbnail)tryAutoThumbFromLinks();
  $('modal').classList.add('open');
+ $('description').dispatchEvent(new Event('input'));
 }
 function closeModal(){modalToken++;$('modal').classList.remove('open');editId=null}
 /**
@@ -3889,12 +3940,14 @@ function saveContent(){
    project:$('project').value.trim(),
    eventDate:$('eventDate').value,
    uploadDate:$('uploadDate').value,
+   uploadTime:$('uploadTime').value,
+   notifyEmails:emailList($('notifyEmails').value).join(', '),
    platform:$('platform').value,
    ctype:$('ctype').value,
    category:$('category').value,
    peopleOfAction:$('peopleOfAction').value,
    content:$('content').value.trim(),
-   description:$('description').value.trim(),
+   description:$('description').value.replace(/^\s*\n|\s+$/g,''),
    status:$('status').value,
    thumbnail:$('thumb').value,
    // Carry the existing reviewed thumbnailStatus forward on an edit, but
@@ -3908,6 +3961,9 @@ function saveContent(){
  };
  if(!x.peopleOfAction){alert('Please select a People of Action.');$('peopleOfAction').focus();return}
  if(!x.content){alert('Please enter Content / Title.');return}
+ const badEmail=emailList($('notifyEmails').value).find(e=>!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e));
+ if(badEmail){alert('This email address looks wrong: '+badEmail);$('notifyEmails').focus();return}
+ if(x.uploadTime&&!x.uploadDate){alert('Please set the Date of Upload for that time.');$('uploadDate').focus();return}
  // Date of Upload is optional now: an approver or staff can set it later.
  {
    const prev=editId?data.find(a=>a.id===editId):null;
@@ -4752,6 +4808,14 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)silentRefr
 })();
 </script>
 <style id="calendarStyles">
+.notifyPicks{display:flex;flex-wrap:wrap;gap:6px}
+.notifyPicks button{margin:6px 0 0;padding:4px 10px;font-size:12px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:999px;cursor:pointer}
+.calFilters{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.calFilters button{padding:7px 14px;font-size:13px;font-weight:700;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:999px;cursor:pointer}
+.calFilters button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.calFilters b{margin-left:4px;opacity:.75}
+.infoChip.status{background:var(--gold-bg);color:var(--gold-tx)}
+#description,#rqDescription{min-height:120px;overflow:hidden;resize:none;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .club-r{background:var(--azure-bg);color:var(--azure-tx)}
 .club-a{background:var(--sky-bg);color:var(--sky-tx)}
 .club-w{background:var(--gold-bg);color:var(--gold-tx);border:1px solid var(--gold)}
@@ -4768,13 +4832,18 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)silentRefr
 .calCell.out{opacity:.45}
 .calCell.today .calNum{background:var(--gold);color:#16203A;border-radius:999px;padding:0 7px}
 .calCell.sel{box-shadow:0 0 0 2px var(--azure)}
-.calNum{font-size:12px;font-weight:800;align-self:flex-start}
+.calCell button{display:block;margin:0;min-width:0;min-height:0;border:0;box-shadow:none;transform:none;font-family:inherit;text-align:left;cursor:pointer}
+.calCell button:hover{filter:brightness(.94);transform:none;box-shadow:none}
+.calCell .calNum{font-size:12px;font-weight:800;align-self:flex-start;background:transparent;color:inherit;padding:0 4px}
+.calCell.today .calNum{background:var(--gold);color:#16203A;padding:0 7px}
 .calChip{font-size:11px;font-weight:600;line-height:1.35;border-radius:5px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .calChip.todo{background:var(--gold-bg);color:var(--gold-tx)}
 .calChip.done{background:var(--green-bg);color:var(--green-tx)}
 .calChip.late{background:var(--card-bg);color:var(--card-tx)}
 .calChip.event{border:1px dashed var(--border);color:var(--muted)}
-.calMore{font-size:11px;color:var(--muted)}
+.calCell .calMore{font-size:11px;font-weight:600;color:var(--muted);background:transparent;padding:0 4px}
+.calCell .calChip.event{background:transparent;border:1px dashed var(--border)}
+.calCell .calChip.club-w{border:1px solid var(--gold)}
 .calDay:not(:empty){margin-top:16px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px}
 .calDay h3{margin:0}.calDay h4{margin:14px 0 8px}
 .calItem{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:transparent;color:var(--text);border:1px solid var(--border);border-left:5px solid var(--gold);border-radius:10px;padding:9px 12px;margin-bottom:8px;cursor:pointer;font:inherit}
@@ -4786,9 +4855,27 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)silentRefr
 @media (max-width:700px){
   .calWeek,.calGrid{gap:2px}
   .calCell{min-height:62px;padding:3px;border-radius:6px}
-  .calChip{font-size:0;height:6px;padding:0}
-  .calMore{font-size:9px}
+  .calCell .calChip{font-size:0;height:6px;padding:0;pointer-events:none}
+  .calCell .calMore{font-size:9px;padding:0}
 }
 </style>
+<script>
+// Description boxes stretch to fit whatever is typed or pasted.
+(function(){
+  function grow(el){
+    if(!el.offsetWidth)return;               // hidden: nothing to measure yet
+    const box=el.closest('.box'),top=box?box.scrollTop:0;
+    el.style.height='auto';
+    el.style.height=(el.scrollHeight+el.offsetHeight-el.clientHeight)+'px';
+    if(box)box.scrollTop=top;                 // keep the form from jumping
+  }
+  ['description','rqDescription'].forEach(id=>{
+    const el=document.getElementById(id);if(!el)return;
+    el.addEventListener('input',()=>grow(el));
+    let width=0;                              // re-fit when the form opens or the screen resizes
+    new ResizeObserver(()=>{if(el.offsetWidth!==width){width=el.offsetWidth;requestAnimationFrame(()=>grow(el));}}).observe(el);
+  });
+})();
+</script>
 </body>
 </html>
